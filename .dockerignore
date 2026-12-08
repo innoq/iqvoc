@@ -1,26 +1,55 @@
-.git/
-.gitmodules
-.gitignore
-.ruby-version
-.dockerignore
-.DS_Store
+# See https://docs.docker.com/engine/reference/builder/#dockerignore-file for more about ignoring files.
 
-/log
+# Ignore git directory.
+/.git/
+/.gitignore
+/.gitmodules
+
+# Ignore bundler config.
+/.bundle
+
+# Ignore all environment files.
+/.env*
+
+# Ignore all default key files.
+/config/master.key
+/config/credentials/*.key
+
+# Ignore all logfiles and tempfiles.
+/log/*
 /tmp/*
-public/assets
-public/export
-public/uploads
+!/log/.keep
+!/tmp/.keep
+
+# Ignore assets.
+/node_modules/
+/app/assets/builds/*
+!/app/assets/builds/.keep
+/public/assets
+
+# Ignore CI service files.
+/.github
+
+# Ignore Docker-related files
+/.dockerignore
+/Dockerfile*
+docker-compose.yml
+
+# Custom additions
+.DS_Store
+.ruby-version
+*.gem
+
+doc/
+
+# runtime data, keep only the directories
+/public/export/*
+!/public/export/.gitkeep
+/public/uploads/*
+!/public/uploads/import/
+/public/uploads/import/*
+!/public/uploads/import/.gitkeep
 
 # prevent leaking secrets
 config/database.yml
 README.md
-
-doc/
-
-.idea
-*.iml
-docker-compose.yml
-node_modules
-.env
-*.gem
-

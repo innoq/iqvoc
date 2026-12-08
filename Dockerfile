@@ -1,54 +1,90 @@
-FROM ruby:2.6
+# syntax=docker/dockerfile:1
+# check=error=true
 
-ENV RAILS_ENV="production" \
-    RAILS_LOG_TO_STDOUT="true" \
-    RAILS_SERVE_STATIC_FILES="true" \
-    APP_HOME="/app/" \
-    BUNDLE_JOBS=4 \
-    BUNDLE_PATH="/bundle" \
-    PATH="/app/bin:${PATH}" \
-    PORT=3000
+# This Dockerfile is designed for production, not development. Build'n'run by hand:
+# docker build -t iqvoc .
+# docker run -d -p 3000:3000 -e SECRET_KEY_BASE=<value> -e POSTGRES_HOST=<db host> --name iqvoc iqvoc
+# Background jobs need a second container running: ./bin/rails jobs:work (see docker-compose.yml)
 
-RUN curl -sL https://deb.nodesource.com/setup_16.x | bash -
+# Make sure RUBY_VERSION matches the Ruby version in .ruby-version
+ARG RUBY_VERSION=4.0.7
+FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 
+# Rails app lives here
+WORKDIR /rails
+
+# Install base packages
 RUN apt-get update -qq && \
-    apt-get install -y --no-install-recommends nodejs && \
-    apt-get autoremove && \
-    apt-get clean &&  \
-    rm -rf /var/lib/apt/lists/* && \
-    useradd -m iqvoc && \
-    mkdir "$APP_HOME" && \
-    mkdir "$BUNDLE_PATH" && \
-    chown -R iqvoc:iqvoc "$APP_HOME" "$BUNDLE_PATH" /usr/local/bundle
+    apt-get install --no-install-recommends -y curl libjemalloc2 postgresql-client && \
+    rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-WORKDIR $APP_HOME
+# Set production environment
+ENV RAILS_ENV="production" \
+    BUNDLE_PATH="/usr/local/bundle" \
+    BUNDLE_WITHOUT="development:test"
 
-# copy lockfiles
-COPY --chown=iqvoc:iqvoc Gemfile* ./
-COPY --chown=iqvoc:iqvoc package.json ./
-COPY --chown=iqvoc:iqvoc package-lock.json ./
+# Throw-away build stage to reduce size of final image
+FROM base AS build
 
-# install bundler/rubygems/npm deps
-RUN gem install bundler
-RUN bundle install
-RUN npm install -g npm@latest
-RUN npm install
+# Install packages needed to build gems
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y build-essential git libpq-dev libyaml-dev node-gyp pkg-config python-is-python3 && \
+    rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-# copy app files
-COPY --chown=iqvoc:iqvoc . ./
-COPY --chown=iqvoc:iqvoc config/database.yml.postgresql ./config/database.yml
+# Install JavaScript dependencies
+ARG NODE_VERSION=26.13.1
+ENV PATH=/usr/local/node/bin:$PATH
+RUN curl -sL https://github.com/nodenv/node-build/archive/master.tar.gz | tar xz -C /tmp/ && \
+    /tmp/node-build-master/bin/node-build "${NODE_VERSION}" /usr/local/node && \
+    rm -rf /tmp/node-build-master
 
-# Add a script to be executed every time the container starts.
-COPY entrypoint.sh /usr/bin/
-RUN chmod +x /usr/bin/entrypoint.sh
-ENTRYPOINT ["entrypoint.sh"]
-EXPOSE $PORT
+# Install application gems
+# Gemfile.lock is not under version control (iqvoc is a gem): bundler resolves
+# the dependencies at build time, a local Gemfile.lock is used if present.
+COPY Gemfile Gemfile.lock* ./
+RUN bundle install && \
+    rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
+    bundle exec bootsnap precompile --gemfile
 
-# From now on execute commands as non root
-USER iqvoc
+# Install node modules
+COPY package.json package-lock.json ./
+RUN npm ci
 
-# compile assets
-RUN npm run compile
+# Copy application code
+COPY . .
 
-# Start the main process.
-CMD bin/delayed_job start && bin/rails server -b 0.0.0.0 -p $PORT
+# Precompile bootsnap code for faster boot times
+RUN bundle exec bootsnap precompile app/ lib/
+
+# database configuration
+COPY config/database.yml.postgresql ./config/database.yml
+
+# Compile assets
+RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
+
+# Remove node_modules after compiling assets that they are not part of the final image
+RUN rm -rf node_modules
+
+
+# Final stage for app image
+FROM base
+
+ARG REVISION
+ENV REVISION=$REVISION
+
+# Copy built artifacts: gems, application
+COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
+COPY --from=build /rails /rails
+
+# Run and own only the runtime files as a non-root user for security
+RUN groupadd --system --gid 1000 rails && \
+    useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash && \
+    chown -R rails:rails db log tmp public/export public/uploads
+USER 1000:1000
+
+# Entrypoint prepares the database.
+ENTRYPOINT ["/rails/bin/docker-entrypoint"]
+
+# Start the server by default, this can be overwritten at runtime
+EXPOSE 3000
+CMD ["./bin/rails", "server", "-b", "0.0.0.0"]

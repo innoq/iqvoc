@@ -6,6 +6,7 @@ db/schema.rb
 log/*.log
 tmp/**/*
 tmp/*
+!tmp/.keep
 .svn
 .DS_Store
 nbproject
@@ -30,3 +31,6 @@ Gemfile.lock
 
 /app/assets/builds/*
 !/app/assets/builds/.keep
+
+# local env for docker compose
+.env

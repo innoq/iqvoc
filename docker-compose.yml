@@ -1,28 +1,49 @@
-version: '3'
+x-rubyservice:
+  &default-ruby
+  image: iqvoc
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_DB: iqvoc_production
+    POSTGRES_USER: iqvoc
+    POSTGRES_PASSWORD: iqvoc
+    SECRET_KEY_BASE: ${SECRET_KEY_BASE:-development}
+  volumes:
+    - export:/rails/public/export
+    - uploads:/rails/public/uploads
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
 services:
   db:
-    image: postgres:14
+    image: postgres:17
     restart: always
     volumes:
-      - /var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     environment:
       POSTGRES_DB: iqvoc_production
       POSTGRES_USER: iqvoc
       POSTGRES_PASSWORD: iqvoc
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iqvoc -d iqvoc_production"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   web:
-#    build: .
-    image: innoq/iqvoc_postgresql
+    <<: *default-ruby
+    # only web builds the image, worker reuses it (building it twice races on the tag)
+    build: .
     ports:
       - "3000:3000"
-    volumes:
-      - /iqvoc/public/export
-      - /iqvoc/public/import
-    environment:
-      PORT: 3000
-      POSTGRES_HOST: db
-      POSTGRES_DB: iqvoc_production
-      POSTGRES_USER: iqvoc
-      POSTGRES_PASSWORD: iqvoc
-      SECRET_KEY_BASE: b9a0bec111d1ff8e3c4dedff55bcfaa3a3ae87eb7a282abb642b79bf9095650e4e38f896ddce556d272ee1fb99bdad68eae67e7fd53827d5a6c2fc5755d05440
-    depends_on:
-      - db
+  worker:
+    <<: *default-ruby
+    command: ./bin/rails jobs:work
+    pull_policy: never
+    # web runs db:prepare; if the worker starts before the delayed_jobs table
+    # exists it exits and is restarted (restart: unless-stopped)
+
+volumes:
+  pgdata:
+  export:
+  uploads:
