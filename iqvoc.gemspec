@@ -23,7 +23,7 @@ Gem::Specification.new do |s|
   s.add_dependency 'scrypt'
   s.add_dependency 'cancancan'
   s.add_dependency 'iq_rdf'
-  s.add_dependency 'json', '< 3'
+  s.add_dependency 'json'
   s.add_dependency 'csv'
   s.add_dependency 'rails_autolink'
   s.add_dependency 'faraday', '~> 2.0'
@@ -36,6 +36,7 @@ Gem::Specification.new do |s|
   s.add_dependency 'deep_cloneable'
   s.add_dependency 'apipie-rails'
   s.add_dependency 'maruku'
+  s.add_dependency 'rexml', '< 3.4.5' # TODO: maruku 0.7.3 fails to render HTML with rexml >= 3.4.5
   s.add_dependency 'database_cleaner'
   s.add_dependency 'delayed_job_active_record'
   s.add_dependency 'rubyzip'

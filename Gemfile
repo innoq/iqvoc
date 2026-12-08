@@ -27,8 +27,7 @@ gem 'scrypt'
 gem 'cancancan'
 gem 'iq_rdf'
 gem 'iq_triplestorage'
-# TODO: Remove once a Rails 8.1.x release with the fix shipped: https://github.com/rails/rails/pull/58601
-gem 'json', '< 3'
+gem 'json'
 gem 'csv'
 gem 'rails_autolink'
 gem 'faraday', '~> 2.0'
@@ -40,6 +39,7 @@ gem "deep_cloneable"
 gem "bootstrap_form", "~> 5.0"
 gem 'apipie-rails'
 gem 'maruku', require: false # needed for apipie documentation
+gem 'rexml', '< 3.4.5' # TODO: maruku 0.7.3 fails to render HTML with rexml >= 3.4.5
 gem 'database_cleaner'
 gem 'delayed_job_active_record'
 gem 'rubyzip'
