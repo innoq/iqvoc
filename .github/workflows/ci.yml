@@ -70,3 +70,13 @@ jobs:
 
       - name: Run Tests
         run: bin/rails test
+
+  docker:
+    # builds the image from a fresh checkout
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build .
